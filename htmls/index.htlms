@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>예측 기반 틀린그림찾기 챌린지</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        /* 점수 상승/하락 애니메이션 효과 */
+        .score-pop {
+            animation: pop 0.4s ease-out-in;
+        }
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); color: #22c55e; }
+            100% { transform: scale(1); }
+        }
+        /* 우승자 하이라이트 반짝임 효과 */
+        .winner-glow {
+            box-shadow: 0 0 20px 5px rgba(234, 179, 8, 0.7);
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 sm:p-8">
+
+    <header class="w-full max-w-4xl text-center my-6">
+        <h1 class="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 mb-2">
+            🎯 예측 기반 틀린그림찾기 챌린지
+        </h1>
+        <p class="text-slate-400 text-sm sm:text-base">
+            라운드마다 결과를 예측하고 틀린그림을 찾으세요! <span class="text-yellow-400 font-bold">목표: 10점 선점</span>
+        </p>
+    </header>
+
+    <main class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-3 gap-6">
+        
+        <div class="md:col-span-2 space-y-6">
+            
+            <div id="room-section" class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-xl">
+                <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                    <span class="text-lg">🎮</span> 1단계: 대기실 입장
+                </h2>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <input type="text" id="nickname-input" placeholder="사용할 닉네임을 입력하세요" 
+                           class="flex-1 px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl focus:outline-none focus:border-cyan-400 text-white placeholder-slate-500">
+                    <button id="btn-create-room" onclick="createRoom()" 
+                            class="px-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700 font-bold rounded-xl transition duration-200 shadow-lg cursor-pointer">
+                        방 만들기
+                    </button>
+                </div>
+                <p id="room-error" class="text-red-400 text-sm mt-2 hidden">⚠️ 닉네임을 정확히 입력해주세요!</p>
+            </div>
+
+            <div id="game-section" class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-xl hidden">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold flex items-center gap-2">
+                        <span class="text-lg">🔍</span> 2단계: 경기 예측 & 틀린그림찾기
+                    </h2>
+                    <span id="round-badge" class="bg-cyan-500/20 text-cyan-400 px-3 py-1 rounded-full text-xs font-bold border border-cyan-500/30">
+                        라운드 1
+                    </span>
+                </div>
+
+                <div class="w-full bg-slate-900 rounded-full h-2.5 mb-6 overflow-hidden">
+                    <div id="timer-bar" class="bg-gradient-to-r from-red-500 to-amber-500 h-2.5 w-full transition-all duration-1000 ease-linear"></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 bg-slate-900 p-4 rounded-xl border border-slate-700 mb-6">
+                    <div class="relative bg-slate-950 rounded-lg overflow-hidden h-48 flex flex-col justify-between p-3 border border-slate-800">
+                        <span class="text-xs bg-slate-800 px-2 py-1 rounded text-slate-400 w-max">원본 이미지</span>
+                        <div class="absolute inset-0 flex items-center justify-center text-4xl select-none">🦊🌲🏡☁️</div>
+                    </div>
+                    <div class="relative bg-slate-950 rounded-lg overflow-hidden h-48 flex flex-col justify-between p-3 border border-slate-800">
+                        <span class="text-xs bg-slate-800 px-2 py-1 rounded text-slate-400 w-max">다른 이미지</span>
+                        <div class="absolute inset-0 flex items-center justify-center text-4xl select-none">
+                            <span>🦊🌲🏡</span>
+                            <span id="wrong-object" onclick="clickWrongObject()" class="cursor-pointer hover:scale-125 transition transform duration-150 inline-block">🎈</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/50 p-4 rounded-xl border border-slate-700/60 mb-6">
+                    <label class="block text-sm font-medium text-slate-300 mb-2">이번 라운드 성공 여부 예측</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="selectPrediction(true)" id="btn-pred-success" class="py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl font-medium transition cursor-pointer border border-transparent">
+                            ⭕ 성공한다 (+3점)
+                        </button>
+                        <button onclick="selectPrediction(false)" id="btn-pred-fail" class="py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl font-medium transition cursor-pointer border border-transparent">
+                            ❌ 실패한다 (+2점)
+                        </button>
+                    </div>
+                    <p id="prediction-error" class="text-red-400 text-sm mt-2 hidden">⚠️ 예측을 먼저 선택한 후 틀린그림을 클릭하세요!</p>
+                </div>
+
+                <div class="text-center text-sm text-slate-400">
+                    💡 <span class="text-amber-400 font-semibold">규칙:</span> 예측 성공 시 보너스 점수 획득, 예측 실패 시 감점! 틀린그림(🎈)을 제한시간 내에 빠르게 클릭하세요!
+                </div>
+            </div>
+
+            <div id="winner-section" class="bg-gradient-to-b from-amber-500/20 to-yellow-600/10 p-8 rounded-2xl border-2 border-yellow-500 text-center space-y-4 hidden">
+                <h2 class="text-3xl font-black text-yellow-400 animate-bounce">🏆 우승자 탄생! 🏆</h2>
+                <p id="winner-message" class="text-xl font-bold text-white"></p>
+                <button onclick="resetGame()" class="px-6 py-2 bg-yellow-500 hover:bg-yellow-600 text-slate-950 font-black rounded-xl transition cursor-pointer">
+                    게임 다시 시작하기
+                </button>
+            </div>
+
+        </div>
+
+        <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-xl flex flex-col h-max">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2 border-b border-slate-700 pb-3">
+                <span class="text-lg">📊</span> 실시간 랭킹 보드
+            </h2>
+            
+            <div id="leaderboard-list" class="space-y-3">
+                </div>
+        </div>
+
+    </main>
+
+    <footer class="mt-auto pt-10 text-xs text-slate-600 text-center">
+        &copy; 2026 프론트엔드 프로젝트 - 틀린그림찾기 베팅 게임
+    </footer>
+
+    <script>
+        // --- 게임 내부 상태 관리 데이터 ---
+        let currentRound = 1;
+        let timer = null;
+        let timeLeft = 10; // 제한시간 10초
+        let selectedPrediction = null; // 사용자가 선택한 예측 (true: 성공, false: 실패)
+        let playerNickname = "";
+
+        // 랭킹 보드 더미 유저 데이터 (고등학생 경쟁자 컨셉)
+        let users = [
+            { id: "ai_bot1", nickname: "대치동콤프", score: 0, winCount: 0, matchCount: 0, lastScoreTime: 0, isPlayer: false },
+            { id: "ai_bot2", nickname: "마포갈매기", score: 0, winCount: 0, matchCount: 0, lastScoreTime: 0, isPlayer: false },
+            { id: "ai_bot3", nickname: "공공칠빵", score: 0, winCount: 0, matchCount: 0, lastScoreTime: 0, isPlayer: false }
+        ];
+
+        // 이모지 풀 (매 라운드마다 이미지를 바꾸는 시각 효과용)
+        const emojiPools = [
+            { original: "🦊🌲🏡☁️", wrong: "🎈", desc: "구름이 풍선으로 바뀜" },
+            { original: "🍎🍏🍇🍉", wrong: "🍍", desc: "수박이 파인애플로 바뀜" },
+            { original: "🚗🚕🚙🚌", wrong: "✈️", desc: "버스가 비행기로 바뀜" },
+            { original: "⚽🏀🏈⚾", wrong: "🎾", desc: "야구공이 테니스공으로 바뀜" },
+            { original: "🌙⭐🌟⚡", wrong: "❄️", desc: "번개가 눈사람으로 바뀜" }
+        ];
+
+        // --- 1단계: 방 만들기 (유저 등록) ---
+        function createRoom() {
+            const input = document.getElementById("nickname-input");
+            const errorMsg = document.getElementById("room-error");
+            playerNickname = input.value.trim();
+
+            if (!playerNickname) {
+                errorMsg.classList.remove("hidden");
+                return;
+            }
+            errorMsg.classList.add("hidden");
+
+            // 플레이어 객체 생성 및 배열 추가
+            const playerObj = {
+                id: "player",
+                nickname: playerNickname,
+                score: 0,
+                winCount: 0,
+                matchCount: 0,
+                lastScoreTime: 0,
+                isPlayer: true
+            };
+            users.push(playerObj);
+
+            // UI 화면 전환
+            document.getElementById("room-section").classList.add("hidden");
+            document.getElementById("game-section").classList.remove("hidden");
+
+            updateLeaderboard();
+            startRound();
+        }
+
+        // --- 예측 버튼 선택 처리 ---
+        function selectPrediction(prediction) {
+            selectedPrediction = prediction;
+            document.getElementById("prediction-error").classList.add("hidden");
+
+            const btnSuccess = document.getElementById("btn-pred-success");
+            const btnFail = document.getElementById("btn-pred-fail");
+
+            if (prediction) {
+                btnSuccess.className = "py-2.5 bg-cyan-600 border-2 border-cyan-400 rounded-xl font-bold text-white transition cursor-pointer";
+                btnFail.className = "py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl font-medium text-slate-300 transition cursor-pointer";
+            } else {
+                btnSuccess.className = "py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl font-medium text-slate-300 transition cursor-pointer";
+                btnFail.className = "py-2.5 bg-amber-600 border-2 border-amber-400 rounded-xl font-bold text-white transition cursor-pointer";
+            }
+        }
+
+        // --- 2단계: 라운드 제어 및 타이머 구동 ---
+        function startRound() {
+            // 초기화
+            selectedPrediction = null;
+            timeLeft = 10;
+            document.getElementById("round-badge").innerText = `라운드 ${currentRound}`;
+            document.getElementById("prediction-error").classList.add("hidden");
+            
+            // 버튼 스타일 복구
+            document.getElementById("btn-pred-success").className = "py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl font-medium text-slate-300 transition cursor-pointer";
+            document.getElementById("btn-pred-fail").className = "py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl font-medium text-slate-300 transition cursor-pointer";
+
+            // 이미지 오브젝트 무작위 변경
+            const pool = emojiPools[Math.floor(Math.random() * emojiPools.length)];
+            const wrongContainer = document.getElementById("wrong-object").parentNode;
+            wrongContainer.innerHTML = `<span>${pool.original.slice(0,3)}</span><span id="wrong-object" onclick="clickWrongObject()" class="cursor-pointer hover:scale-125 transition transform duration-150 inline-block">${pool.wrong}</span>`;
+
+            // 타이머 구동
+            const timerBar = document.getElementById("timer-bar");
+            timerBar.style.width = "100%";
+            
+            clearInterval(timer);
+            timer = setInterval(() => {
+                timeLeft--;
+                timerBar.style.width = `${timeLeft * 10}%`;
+
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    endRound(false); // 시간 초과로 실페한 케이스
+                }
+            }, 1000);
+        }
+
+        // --- 틀린 그림을 클릭했을 때 (게임 성공) ---
+        function clickWrongObject() {
+            if (selectedPrediction === null) {
+                document.getElementById("prediction-error").classList.remove("hidden");
+                return;
+            }
+            clearInterval(timer);
+            endRound(true);
+        }
+
+        // --- 라운드 종료 및 점수 계산 ---
+        function endRound(isPlayerSuccess) {
+            // 경쟁자 AI 자동 계산 부여 (실제 리얼리티 확보)
+            users.forEach(user => {
+                if (user.isPlayer) {
+                    // 유저 점수 로직
+                    user.matchCount++;
+                    const isPredictionCorrect = (selectedPrediction === isPlayerSuccess);
+                    let scoreChange = 0;
+
+                    if (isPlayerSuccess) {
+                        scoreChange += 2; // 찾기 성공 기본 점수
+                    }
+                    
+                    if (isPredictionCorrect) {
+                        scoreChange += (selectedPrediction ? 3 : 2); // 예측 보너스 점수
+                        user.winCount++;
+                    } else {
+                        scoreChange -= 2; // 예측 실패 페널티
+                    }
+
+                    user.score = Math.max(0, user.score + scoreChange);
+                    user.lastScoreTime = Date.now();
+                } else {
+                    // AI 시뮬레이션
+                    user.matchCount++;
+                    const aiSuccess = Math.random() > 0.4; // 60% 확률로 그림 찾음
+                    const aiPred = Math.random() > 0.5;
+                    let aiScoreChange = aiSuccess ? 2 : 0;
+
+                    if (aiPred === aiSuccess) {
+                        aiScoreChange += (aiPred ? 3 : 2);
+                        user.winCount++;
+                    } else {
+                        aiScoreChange -= 2;
+                    }
+                    user.score = Math.max(0, user.score + aiScoreChange);
+                    user.lastScoreTime = Date.now();
+                }
+            });
+
+            updateLeaderboard();
+
+            // 10점 도달 판별 여부 점검
+            const winner = checkWinner();
+            if (winner) {
+                showWinner(winner);
+            } else {
+                currentRound++;
+                setTimeout(startRound, 1500); // 1.5초 후 다음 라운드 리로드
+            }
+        }
+
+        // --- 실시간 랭킹 보드 업데이트 (정렬 및 애니메이션) ---
+        function updateLeaderboard() {
+            // 규칙 반영: 점수 내림차순 -> 동점 시 마지막 득점 시간 기준 정렬
+            users.sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score;
+                return a.lastScoreTime - b.lastScoreTime;
+            });
+
+            const listContainer = document.getElementById("leaderboard-list");
+            listContainer.innerHTML = "";
+
+            users.forEach((user, index) => {
+                const winRate = user.matchCount > 0 ? Math.round((user.winCount / user.matchCount) * 100) : 0;
+                
+                // 순위별 메달 표시
+                let rankBadge = `<span class="w-6 text-center font-bold text-slate-400">${index + 1}</span>`;
+                if (index === 0) rankBadge = `🥇`;
+                if (index === 1) rankBadge = `🥈`;
+                if (index === 2) rankBadge = `🥉`;
+
+                const isMe = user.isPlayer ? "border-cyan-500/50 bg-slate-700/60" : "border-slate-700 bg-slate-900/40";
+                
+                const cardHtml = `
+                    <div class="flex items-center justify-between p-3 rounded-xl border ${isMe} transition-all duration-300">
+                        <div class="flex items-center gap-3">
+                            ${rankBadge}
+                            <div>
+                                <div class="font-bold text-sm ${user.isPlayer ? "text-cyan-400" : "text-white"}">
+                                    ${user.nickname} ${user.isPlayer ? '<span class="text-xs bg-cyan-500/20 px-1 py-0.5 rounded text-cyan-300 ml-1">나</span>' : ''}
+                                </div>
+                                <div class="text-xs text-slate-400">승률 ${winRate}% (${user.winCount}/${user.matchCount})</div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span id="score-val-${user.id}" class="text-xl font-black text-amber-400 score-pop">${user.score}점</span>
+                        </div>
+                    </div>
+                `;
+                listContainer.insertAdjacentHTML("beforeend", cardHtml);
+            });
+        }
+
+        // --- 우승자 기준 부합 검사 ---
+        function checkWinner() {
+            // 10점 돌파 유저 검색
+            const topUser = users[0];
+            if (topUser && topUser.score >= 10) {
+                return topUser;
+            }
+            return null;
+        }
+
+        // --- 우승자 하이라이트 UI 연출 ---
+        function showWinner(winner) {
+            document.getElementById("game-section").classList.add("hidden");
+            
+            const winSection = document.getElementById("winner-section");
+            const winMsg = document.getElementById("winner-message");
+            
+            winSection.classList.remove("hidden");
+            winSection.classList.add("winner-glow");
+            
+            winMsg.innerHTML = `✨ <span class="text-yellow-400 text-2xl font-black">${winner.nickname}</span> 최종 우승! ✨<br><span class="text-sm text-slate-300 mt-2 block">최종 스코어: ${winner.score}점</span>`;
+        }
+
+        // --- 게임 리셋 시스템 ---
+        function resetGame() {
+            currentRound = 1;
+            users = users.map(u => ({ ...u, score: 0, winCount: 0, matchCount: 0, lastScoreTime: 0 }));
+            
+            document.getElementById("winner-section").classList.add("hidden");
+            document.getElementById("winner-section").classList.remove("winner-glow");
+            document.getElementById("game-section").classList.remove("hidden");
+            
+            updateLeaderboard();
+            startRound();
+        }
+    </script>
+</body>
+</html>
